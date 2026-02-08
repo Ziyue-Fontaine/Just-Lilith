@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <title>Just Lilith</title>
+  <script src="pixi.min.js"></script>
+  <script src="pixi-spine.js"></script>
+  <style>
+    body { 
+      margin: 0; 
+      overflow: hidden; 
+      background: #000; 
+      font-family: Arial, sans-serif; 
+      color: #fff; 
+    }
+    canvas { 
+      display: block; 
+    }
+    #video-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 50%; /* 放大一倍：从25%变为50% */
+      height: 60vh; /* 放大一倍：从25vh变为50vh */
+      overflow: hidden;
+      z-index: 1;
+      pointer-events: none;
+    }
+    #background-video {
+      width: 91.3%;
+      height: 91.3%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 1s ease-in-out;
+      transform: scale(1); /* 额外放大一倍，使视频内容更清晰 */
+      transform-origin: top left; /* 从左上角开始放大 */
+    }
+  </style>
+</head>
+<body>
+  <!-- 视频容器 -->
+  <div id="video-container">
+    <video id="background-video" preload="auto" loop muted playsinline>
+      <source src="lilith2.mp4" type="video/mp4">
+      您的浏览器不支持视频播放。
+    </video>
+  </div>
+
+  <script>
+    const app = new PIXI.Application({
+      resizeTo: window,
+      backgroundColor: 0x000000,
+      antialias: true
+    });
+    document.body.appendChild(app.view);
+
+    let spine;
+    let videoElement;
+
+    PIXI.Assets.add({
+      alias: 'main_an_spine',
+      src: 'main_an.skel',
+      data: { atlas: 'main_an.atlas' }
+    });
+
+    // 获取视频元素
+    videoElement = document.getElementById('background-video');
+
+    PIXI.Assets.load('main_an_spine').then((resource) => {
+      spine = new PIXI.spine.Spine(resource.spineData);
+
+      spine.scale.set(0.5);
+      spine.x = app.screen.width / 2;
+      spine.y = app.screen.height / 2;
+      app.stage.addChild(spine);
+
+      const animations = spine.state.data.skeletonData.animations;
+      const animNames = animations.map(anim => anim.name);
+
+      // 检查需要的动画是否存在
+      const hasAnim1_2 = animNames.includes('1-2');
+      const hasIdleBlink = animNames.includes('idle-blink');
+      
+      if (hasAnim1_2 && hasIdleBlink) {
+        // 先播放一次"1-2"动画
+        spine.state.setAnimation(0, '1-2', false);
+        
+        // 监听"1-2"动画播放完成事件
+        const trackEntry = spine.state.setAnimation(0, '1-2', false);
+        trackEntry.listener = {
+          complete: function() {
+            // 动画完成后，切换到持续循环播放"idle-blink"
+            spine.state.setAnimation(0, 'idle-blink', true);
+            console.log("1-2动画播放完成，已切换到idle-blink循环播放");
+            
+            // 1-2动画完成后开始播放视频
+            playVideo();
+          }
+        };
+      } else {
+        // 如果缺少需要的动画，使用第一个可用动画
+        let defaultAnim = animNames[0] || '';
+        if (defaultAnim) {
+          spine.state.setAnimation(0, defaultAnim, true);
+          
+          // 提示缺少的动画
+          if (!hasAnim1_2) console.warn("警告: 未找到动画 '1-2'");
+          if (!hasIdleBlink) console.warn("警告: 未找到动画 'idle-blink'");
+          
+          // 直接播放视频
+          playVideo();
+        }
+      }
+
+      console.log("可用动画列表:", animNames);
+
+    }).catch((err) => {
+      console.error("加载失败:", err);
+    });
+
+    // 播放视频函数
+    function playVideo() {
+      if (videoElement) {
+        videoElement.play().then(() => {
+          console.log("视频开始播放");
+          videoElement.style.opacity = 1; // 渐显视频
+        }).catch((error) => {
+          console.error("视频播放失败:", error);
+          // 如果自动播放失败，尝试用户交互后播放
+          document.body.addEventListener('click', function tryPlayVideo() {
+            videoElement.play().then(() => {
+              console.log("通过用户交互开始播放视频");
+              videoElement.style.opacity = 1;
+              document.body.removeEventListener('click', tryPlayVideo);
+            });
+          });
+        });
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      if (spine) {
+        spine.x = app.screen.width / 2;
+        spine.y = app.screen.height / 2;
+      }
+    });
+  </script>
+</body>
+</html>
